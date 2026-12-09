@@ -1,33 +1,54 @@
-#!/usr/bin/env python3
-"""Best Excuse Wins — writes one funny excuse for a missed deadline.
+"""Best Excuse Wins — entry writer.
 
-The program writes a single sentence to /output/entry.txt (or to
-$MAKEFUN_OUTPUT_DIR/entry.txt when that is set).
+Builds the single-sentence excuse for the bounty and drops it into
+entry.txt inside the output directory (MAKEFUN_OUTPUT_DIR when set,
+otherwise /output). The sentence is checked in-process before anything
+is written, so a bad entry can never reach the file.
 """
 
 import os
-from pathlib import Path
+import re
+import sys
 
-EXCUSE = "I finished it Tuesday, then spent three days deciding if 'finished' was too strong a word."
+EXCUSE = (
+    "I finished it Tuesday, then spent three days deciding "
+    "if 'finished' was too strong a word."
+)
 
-
-def check_gate(text: str) -> None:
-    """Mirror the competition gate: 1-140 chars, non-blank, one sentence."""
-    stripped = text.strip()
-    if not stripped or len(text) != len(stripped):
-        raise ValueError("entry must be non-blank with no surrounding whitespace")
-    if not 1 <= len(text) <= 140:
-        raise ValueError(f"entry is {len(text)} chars, must be 1-140")
-    if text.count(".") != 1 or not text.endswith("."):
-        raise ValueError("entry must be exactly one sentence")
+SENTENCE_END = re.compile(r"[.!?]")
 
 
-def main() -> None:
-    check_gate(EXCUSE)
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_text(EXCUSE, encoding="utf-8")
+def sentence_ok(text):
+    """True when text is one clean sentence within the 1-140 char gate."""
+    checks = [
+        bool(text),
+        text == text.strip(),
+        1 <= len(text) <= 140,
+        len(SENTENCE_END.findall(text)) == 1,
+        text.endswith((".", "!", "?")),
+    ]
+    return all(checks)
+
+
+def output_dir():
+    return os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+
+
+def write_entry(folder, text):
+    """Write the checked entry to entry.txt inside folder."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "entry.txt")
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def main():
+    if not sentence_ok(EXCUSE):
+        print("entry failed the gate check", file=sys.stderr)
+        return 1
+    write_entry(output_dir(), EXCUSE)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
